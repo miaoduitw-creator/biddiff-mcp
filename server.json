@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.miaoduitw-creator/biddiff-mcp",
+  "title": "BidDiff MCP — SAM.gov IT & CMMC 2.0 SF-30 Amendment Diff",
+  "description": "Read-only remote MCP for U.S. federal IT & cybersecurity SAM.gov solicitations (NAICS 541511/541512/541519): structured PWS extraction & daily SF-30 / CMMC 2.0 amendment diffs.",
+  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/miaoduitw-creator/biddiff-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://biddiff.miaodui.workers.dev/",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://biddiff.miaodui.workers.dev/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional Bearer token (free trial key from /api/trial-key or Polar Pro/Team License Key). Anonymous access supports search_it_bids and DEMO-SF30-CMMC-2026.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
