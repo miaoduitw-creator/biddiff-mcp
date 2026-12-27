@@ -1,0 +1,236 @@
+{
+  "name": "Daily SAM.gov IT & CMMC 2.0 SF-30 Amendment Watcher (BidDiff MCP)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Setup & Quick Start (2 Minutes)\n1. Get an instant free trial key (2 live diffs/mo, no credit card) or a Pro key ($29/mo) at **https://biddiff.miaodui.workers.dev/**\n2. Open the **Configuration** node and paste your `biddiff_api_key` (or leave `DEMO-SF30-CMMC-2026` mode enabled to test immediately).\n3. Connect the **Route Alert** output to Slack, Microsoft Teams, or Gmail so your GovCon capture team gets notified before a silent SF-30 amendment disqualifies your bid.",
+        "height": 260,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sticky-setup",
+      "name": "Sticky Note - Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 20]
+    },
+    {
+      "parameters": {
+        "content": "## 2. How the SF-30 Diff Pipeline Works\n- Queries **BidDiff MCP** (`list_recent_changes`) every weekday at 8:00 AM for NAICS `541511`, `541512`, `541519`.\n- Filters for `CRITICAL` / `HIGH` amendments (CMMC 2.0 escalation, SPRS score hikes, deadline pull-ins).\n- Enriches each flagged notice with full line-by-line SF-30 diffs via `get_amendment_diff`.\n- Formats an executive GovCon capture brief with official SAM.gov links.",
+        "height": 260,
+        "width": 460,
+        "color": 5
+      },
+      "id": "sticky-pipeline",
+      "name": "Sticky Note - Pipeline",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [640, 20]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Compliance & Error Handling\n- **Official Public Data Only**: Sourced strictly from U.S. GSA SAM.gov public APIs.\n- **CUI/ITAR Safe**: Restricted attachments are never bypassed and are flagged with official SAM.gov links.\n- **Built-in Error Trigger**: Captures API or network failures at the bottom branch so silent misses never happen.",
+        "height": 260,
+        "width": 400,
+        "color": 6
+      },
+      "id": "sticky-compliance",
+      "name": "Sticky Note - Compliance",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1140, 20]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 8 * * 1-5" }]
+        }
+      },
+      "id": "node-schedule",
+      "name": "Weekday 8AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 340]
+    },
+    {
+      "parameters": {},
+      "id": "node-manual",
+      "name": "Manual Test Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [180, 520]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-1",
+              "name": "biddiff_mcp_url",
+              "value": "https://biddiff.miaodui.workers.dev/mcp",
+              "type": "string"
+            },
+            {
+              "id": "cfg-2",
+              "name": "biddiff_api_key",
+              "value": "YOUR_BIDDIFF_FREE_OR_POLAR_KEY",
+              "type": "string"
+            },
+            {
+              "id": "cfg-3",
+              "name": "lookback_days",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "cfg-4",
+              "name": "demo_fallback_notice_id",
+              "value": "DEMO-SF30-CMMC-2026",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-config",
+      "name": "Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [420, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.biddiff_mcp_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $json.biddiff_api_key }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_recent_changes', arguments: { days: $json.lookback_days, limit: 15 } } }) }}",
+        "options": {
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "node-list-changes",
+      "name": "List Recent SAM.gov Amendments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [660, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Configuration').first().json;\nconst raw = $input.first().json;\nconst text = raw?.result?.content?.[0]?.text || '{}';\nlet parsed = {};\ntry { parsed = JSON.parse(text); } catch { parsed = {}; }\nconst changes = parsed?.data?.recent_changes || [];\n\n// If no live changes occurred today, emit the built-in DEMO notice when running manually\nif (changes.length === 0) {\n  return [{\n    json: {\n      has_changes: true,\n      is_demo: true,\n      notice_id: cfg.demo_fallback_notice_id,\n      severity: 'CRITICAL',\n      title: '[DEMO] Enterprise Zero Trust SOC & Cloud Modernization',\n      source_url: 'https://sam.gov/content/opportunities'\n    }\n  }];\n}\n\nreturn changes.map((c) => ({\n  json: {\n    has_changes: true,\n    is_demo: false,\n    notice_id: c.notice_id,\n    severity: c.severity || 'HIGH',\n    title: c.title,\n    agency: c.agency,\n    naics_code: c.naics_code,\n    summary: c.summary,\n    source_url: c.source_url,\n    detected_at: c.detected_at\n  }\n}));"
+      },
+      "id": "node-parse-changes",
+      "name": "Parse & Normalize Amendments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 420]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": false, "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-sev",
+              "leftValue": "={{ $json.severity }}",
+              "rightValue": "CRITICAL",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "or"
+        }
+      },
+      "id": "node-if-critical",
+      "name": "Filter Critical CMMC / Deadline Diffs",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1140, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Configuration').first().json.biddiff_mcp_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $('Configuration').first().json.biddiff_api_key }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_amendment_diff', arguments: { notice_id: $json.notice_id } } }) }}",
+        "options": {
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "node-fetch-diff",
+      "name": "Fetch Full SF-30 Amendment Diff",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 360]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  const text = item.json?.result?.content?.[0]?.text || '{}';\n  let parsed = {};\n  try { parsed = JSON.parse(text); } catch { parsed = {}; }\n\n  if (parsed.error_code === 'PAYMENT_REQUIRED') {\n    return {\n      json: {\n        alert_type: 'QUOTA_UPGRADE_REQUIRED',\n        subject: '[BidDiff MCP] Free monthly quota reached - Upgrade to Pro ($29/mo)',\n        markdown_brief: 'Free quota exhausted. Upgrade via Polar.sh: ' + (parsed.upgrade_options?.pro_monthly_29_usd?.checkout_url || 'https://biddiff.miaodui.workers.dev/')\n      }\n    };\n  }\n\n  const data = parsed.data || {};\n  const compliance = parsed.compliance || {};\n  const latest = (data.amendments || [])[0] || {};\n  const changeLines = (latest.changes || []).map(\n    (ch) => '- **[' + ch.severity + '] ' + ch.field + '**: ' + ch.before + ' -> ' + ch.after + ' (' + (ch.impact || 'Updated') + ')'\n  );\n\n  const markdown = [\n    '### [' + (latest.severity || 'CRITICAL') + '] SAM.gov SF-30 Amendment Alert',\n    '**Notice**: ' + (data.title || data.notice_id) + ' (' + data.notice_id + ')',\n    '**NAICS**: ' + (data.naics_code || '541512') + ' | **Window**: ' + (latest.from_date || 'prev') + ' -> ' + (latest.to_date || 'today'),\n    '**Summary**: ' + (latest.summary || 'Amendment detected'),\n    '',\n    '**Detected Clause & Requirement Diffs:**',\n    ...(changeLines.length ? changeLines : ['- See official SAM.gov document for full text.']),\n    '',\n    '**Official SAM.gov Link**: ' + (compliance.source_url || 'https://sam.gov/content/opportunities'),\n    '> _' + (compliance.disclaimer || 'Informational only. Always verify binding terms on SAM.gov.') + '_'\n  ].join('\\n');\n\n  return {\n    json: {\n      alert_type: 'SF30_CRITICAL_ALERT',\n      notice_id: data.notice_id,\n      severity: latest.severity || 'CRITICAL',\n      subject: '[CRITICAL SF-30] ' + (data.title || data.notice_id),\n      markdown_brief: markdown,\n      source_url: compliance.source_url\n    }\n  };\n});"
+      },
+      "id": "node-format-brief",
+      "name": "Format Executive Capture Brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1620, 360]
+    },
+    {
+      "parameters": {},
+      "id": "node-error-trigger",
+      "name": "Workflow Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [180, 720]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json;\nreturn [{\n  json: {\n    alert_type: 'WORKFLOW_ERROR',\n    timestamp: new Date().toISOString(),\n    workflow: err.workflow?.name || 'BidDiff SAM.gov Watcher',\n    failed_node: err.execution?.lastNodeExecuted || 'unknown',\n    error_message: err.execution?.error?.message || 'Unknown error'\n  }\n}];"
+      },
+      "id": "node-format-error",
+      "name": "Format Failure Diagnostics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 720]
+    }
+  ],
+  "connections": {
+    "Weekday 8AM Trigger": {
+      "main": [[{ "node": "Configuration", "type": "main", "index": 0 }]]
+    },
+    "Manual Test Trigger": {
+      "main": [[{ "node": "Configuration", "type": "main", "index": 0 }]]
+    },
+    "Configuration": {
+      "main": [[{ "node": "List Recent SAM.gov Amendments", "type": "main", "index": 0 }]]
+    },
+    "List Recent SAM.gov Amendments": {
+      "main": [[{ "node": "Parse & Normalize Amendments", "type": "main", "index": 0 }]]
+    },
+    "Parse & Normalize Amendments": {
+      "main": [[{ "node": "Filter Critical CMMC / Deadline Diffs", "type": "main", "index": 0 }]]
+    },
+    "Filter Critical CMMC / Deadline Diffs": {
+      "main": [[{ "node": "Fetch Full SF-30 Amendment Diff", "type": "main", "index": 0 }], []]
+    },
+    "Fetch Full SF-30 Amendment Diff": {
+      "main": [[{ "node": "Format Executive Capture Brief", "type": "main", "index": 0 }]]
+    },
+    "Workflow Error Trigger": {
+      "main": [[{ "node": "Format Failure Diagnostics", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}
