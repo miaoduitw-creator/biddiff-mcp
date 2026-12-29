@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.miaoduitw-creator/biddiff-mcp",
-  "title": "BidDiff MCP — SAM.gov IT & CMMC 2.0 SF-30 Amendment Diff",
-  "description": "SAM.gov IT/Cyber (NAICS 541511-541519) PWS extraction & daily SF-30 / CMMC 2.0 amendment diffs.",
+  "title": "BidDiff MCP — SAM.gov IT/Cyber Public Metadata Monitor",
+  "description": "SAM.gov IT/Cyber (NAICS 541511-541519) public metadata monitor & attachment HEAD-status check MCP. Read-only; does not parse PDF/DOCX bodies.",
   "version": "1.0.0",
   "repository": {
     "url": "https://github.com/miaoduitw-creator/biddiff-mcp",
@@ -16,7 +16,7 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Optional Bearer token (free trial key from /api/trial-key or Polar Pro/Team License Key). Anonymous access supports search_it_bids and DEMO-SF30-CMMC-2026.",
+          "description": "Optional Bearer token (header-only auth; URL query params are not accepted). Anonymous access supports search_it_bids and [SYNTHETIC DEMO] DEMO-SF30-CMMC-2026.",
           "isRequired": false,
           "isSecret": true
         }
